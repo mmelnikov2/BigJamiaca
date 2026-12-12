@@ -1,5 +1,6 @@
 // DRAFT watermark for every page (site and admin).
-// THE ONE SWITCH: set this to false at launch and the watermark disappears everywhere.
+// At launch, set this to false to remove the watermark everywhere, and also remove the
+// X-Robots-Tag line under "/*" in netlify.toml or search engines will keep ignoring the site.
 window.SITE_DRAFT = true;
 
 (function () {

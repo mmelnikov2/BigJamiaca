@@ -187,7 +187,7 @@ const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOff
 const trip=id=>C.trips.find(t=>t.id===id);
 // Two modes. SERVER: hosted site, real logins, Publish commits content to the repo.
 // LOCAL: preview on a PC, no logins, saves to this browser only.
-const API="/api/admin"; let SERVER=false, TOKEN=null, dirty=false;
+const API="/api/admin"; let SERVER=false, TOKEN=null, VERSION=null, dirty=false;
 try{TOKEN=sessionStorage.getItem("bj_token")}catch(e){}
 function save(msg){
   if(SERVER){dirty=true;$("#pubBar").classList.remove("hide");$("#pubMsg").textContent="You have unpublished changes.";toast(msg?msg+". Not published yet":"Changed. Not published yet");return}
@@ -198,11 +198,12 @@ function save(msg){
 async function publish(){
   const btn=$("#pubBtn");btn.disabled=true;btn.textContent="Publishing…";
   try{
-    const r=await fetch(API,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+TOKEN},body:JSON.stringify({action:"save",content:C})});
+    const r=await fetch(API,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+TOKEN},body:JSON.stringify({action:"save",content:C,version:VERSION})});
     const j=await r.json();
     if(r.status===401){logout("Your login expired. Log in and press Publish again.");return}
+    if(r.status===409)$("#pubMsg").textContent=j.error;
     if(!r.ok)throw new Error(j.error||"Save failed");
-    C=j.content;dirty=false;$("#pubBar").classList.add("hide");rPhotos();rReports();
+    C=j.content;VERSION=j.version;dirty=false;$("#pubBar").classList.add("hide");rPhotos();rReports();
     toast(j.unchanged?"Nothing new to publish":"Published. Live on the site in about a minute.");
   }catch(e){toast(String(e.message||e),true)}
   finally{btn.disabled=false;btn.textContent="Publish changes"}
@@ -210,6 +211,18 @@ async function publish(){
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
 function toast(m,bad){const t=$("#toast");t.textContent=m;t.style.background=bad?"var(--red)":"var(--ok)";t.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("on"),bad?5000:2600)}
 function usage(){if(SERVER){$("#usage").textContent="";return}try{const kb=Math.round((localStorage.getItem(KEY)||"").length/1024);$("#usage").textContent=`Using ${kb} KB of about 5,000 KB browser storage (preview limit).`}catch(e){}}
+function loginError(msg){$("#loginErr").textContent=msg;$("#loginErr").classList.remove("hide")}
+// After an expired login there may be unpublished edits: keep them and the version they started from.
+async function openServer(){
+  if(!dirty){
+    const r=await fetch(API,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+TOKEN},body:JSON.stringify({action:"load"})});
+    const j=await r.json();
+    if(r.status===401){logout(j.error);return}
+    if(!r.ok)throw new Error(j.error||"Couldn't load the current content. Try again.");
+    C=Object.assign(JSON.parse(JSON.stringify(DEFAULT_CONTENT)),j.content);VERSION=j.version;
+  }
+  showApp();
+}
 function showApp(){$("#login").classList.add("hide");$("#app").classList.remove("hide");init()}
 function logout(msg){TOKEN=null;try{sessionStorage.removeItem("bj_token")}catch(e){}$("#app").classList.add("hide");$("#login").classList.remove("hide");if(msg){$("#loginErr").textContent=msg;$("#loginErr").classList.remove("hide")}}
 async function login(){
@@ -218,8 +231,8 @@ async function login(){
   try{
     const r=await fetch(API,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"login",user:$("#em").value,password:$("#pw").value})});
     const j=await r.json(); if(!r.ok)throw new Error(j.error||"Login failed");
-    TOKEN=j.token;try{sessionStorage.setItem("bj_token",TOKEN)}catch(e){}$("#pw").value="";showApp();
-  }catch(e){$("#loginErr").textContent=String(e.message||e);$("#loginErr").classList.remove("hide")}
+    TOKEN=j.token;try{sessionStorage.setItem("bj_token",TOKEN)}catch(e){}$("#pw").value="";await openServer();
+  }catch(e){loginError(String(e.message||e))}
 }
 (async function boot(){
   try{const r=await fetch(API);const j=r.ok&&(r.headers.get("content-type")||"").includes("json")?await r.json():null;SERVER=!!(j&&j.ok);
@@ -228,7 +241,7 @@ async function login(){
   if(SERVER){
     $("#loginNote").textContent="Staff only. Use the name and password the owner gave you.";
     $("#modeNote").classList.add("hide");
-    if(TOKEN)showApp();
+    if(TOKEN)try{await openServer()}catch(e){loginError(String(e.message||e))}
   }else{
     try{Object.assign(C,JSON.parse(localStorage.getItem(KEY)||"null")||{})}catch(e){}
     $("#loginNote").textContent="Preview mode on this computer: any name and password work.";
@@ -296,7 +309,7 @@ function editReport(i){const r=C.reports[i];editing=i;$("#rHead").textContent="E
 function resetReport(){editing=null;$("#rHead").textContent="New fishing report";["rTitle","rText","rHigh","rPool","rTag"].forEach(id=>$("#"+id).value="");$("#rImg").value="";$("#rDate").value=today();$("#rCancel").classList.add("hide")}
 function rReports(){
   $("#tags").innerHTML=[...new Set(C.reports.map(r=>r.tag))].map(t=>`<option value="${esc(t)}">`).join("");
-  $("#repTbl").innerHTML=`<tr><th>Title</th><th>Date</th><th>Tag</th><th>Photo</th><th></th></tr>`+C.reports.map((r,i)=>({...r,i})).sort((a,b)=>b.d.localeCompare(a.d)).map(r=>`<tr><td class="t">${esc(r.t)}</td><td data-l="Date">${r.d}</td><td data-l="Tag">${esc(r.tag)}</td><td data-l="Photo">${r.img?"✓":"none"}</td>
+  $("#repTbl").innerHTML=`<tr><th>Title</th><th>Date</th><th>Tag</th><th>Photo</th><th></th></tr>`+C.reports.map((r,i)=>({...r,i})).sort((a,b)=>b.d.localeCompare(a.d)).map(r=>`<tr><td class="t">${esc(r.t)}</td><td data-l="Date">${esc(r.d)}</td><td data-l="Tag">${esc(r.tag)}</td><td data-l="Photo">${r.img?"✓":"none"}</td>
    <td class="a" style="white-space:nowrap"><button class="btn g s" onclick="editReport(${r.i})">Edit</button> <button class="btn r s" onclick="if(confirm('Delete this report?')){C.reports.splice(${r.i},1);save('Deleted');rReports()}">Delete</button></td></tr>`).join("");
 }
 // ---- photos
@@ -308,7 +321,7 @@ async function addPhotos(files){
 const drop=document.querySelector(".drop");
 drop.addEventListener("dragover",e=>{e.preventDefault()});drop.addEventListener("drop",e=>{e.preventDefault();addPhotos(e.dataTransfer.files)});
 function rPhotos(){
-  $("#thumbs").innerHTML=C.photos.map((p,i)=>`<figure>${p.src?`<img src="${p.src}" alt="">`:`<div class="ph">🐟</div>`}<figcaption><input value="${esc(p.cap)}" onchange="C.photos[${i}].cap=this.value;save()"><div style="display:flex;justify-content:space-between;margin-top:6px"><span class="note">${p.d||""}</span><button class="btn r s" onclick="C.photos.splice(${i},1);save('Removed');rPhotos()">Remove</button></div></figcaption></figure>`).join("")||'<p class="note">No photos yet.</p>';
+  $("#thumbs").innerHTML=C.photos.map((p,i)=>`<figure>${p.src?`<img src="${p.src}" alt="">`:`<div class="ph">🐟</div>`}<figcaption><input value="${esc(p.cap)}" onchange="C.photos[${i}].cap=this.value;save()"><div style="display:flex;justify-content:space-between;margin-top:6px"><span class="note">${esc(p.d)}</span><button class="btn r s" onclick="C.photos.splice(${i},1);save('Removed');rPhotos()">Remove</button></div></figcaption></figure>`).join("")||'<p class="note">No photos yet.</p>';
 }
 // ---- trips
 function rTrips(){

@@ -595,11 +595,11 @@ const art=t=>`background:linear-gradient(135deg,${t.c[0]},${t.c[1]})`;
 
 function tripCard(t){
   const sail=SAILINGS.filter(s=>s.t===t.id);
-  return `<div class="card trip"><div class="art" style="${art(t)}"><h3>${t.name}</h3></div>
+  return `<div class="card trip"><div class="art" style="${art(t)}"><h3>${esc(t.name)}</h3></div>
   <div class="body">
-   <div class="meta"><span>⏱ ${t.hrs} hrs</span><span>🕑 ${t.time}</span></div>
-   <div class="meta"><span>📅 ${t.season}</span></div>
-   <div>${t.species.map(s=>`<span class="pill">${s}</span>`).join(" ")} ${t.hot?'<span class="pill hot">Limited</span>':''}</div>
+   <div class="meta"><span>⏱ ${t.hrs} hrs</span><span>🕑 ${esc(t.time)}</span></div>
+   <div class="meta"><span>📅 ${esc(t.season)}</span></div>
+   <div>${t.species.map(s=>`<span class="pill">${esc(s)}</span>`).join(" ")} ${t.hot?'<span class="pill hot">Limited</span>':''}</div>
    <div class="foot"><div class="price">${fmt(t.prices.Adult)}<small> /adult</small></div>
    <div style="display:flex;gap:6px"><a class="btn btn-g btn-s" href="#trip/${t.id}">Details</a>${sail.length?`<a class="btn btn-o btn-s" href="#book/${t.id}">Dates</a>`:''}</div></div>
   </div></div>`;
@@ -611,7 +611,7 @@ function realCost(t){ const f=t.prices.Adult, tip=Math.round(f*.18); const clean
 function renderHome(){
   $("#nextSailings").innerHTML=SAILINGS.filter(s=>s.status!=='cancelled'&&s.d>=todayISO()).slice().sort((a,b)=>a.d.localeCompare(b.d)).slice(0,6).map(s=>{const t=byId(s.t),d=dt(s.d);
    return `<a class="sail" href="#book/${t.id}" style="text-decoration:none"><div class="date"><span>${d.toLocaleString('en-US',{month:'short'})}</span><b>${d.getDate()}</b><span>${d.toLocaleString('en-US',{weekday:'short'})}</span></div>
-   <div><b>${t.name}</b><div class="note">${s.time||t.time} · ${fmt(t.prices.Adult)}</div>${seatPill(s)}${wxLine(s.d)}</div></a>`}).join("");
+   <div><b>${esc(t.name)}</b><div class="note">${esc(s.time||t.time)} · ${fmt(t.prices.Adult)}</div>${seatPill(s)}${wxLine(s.d)}</div></a>`}).join("");
   $("#homeTrips").innerHTML=["midrange","overnight-sb","thanks"].map(id=>tripCard(byId(id))).join("");
   const lr=REPORTS.slice().sort((a,b)=>b.d.localeCompare(a.d))[0]||{t:'',x:''};$("#latestTitle").textContent=lr.t; $("#latestText").textContent=lr.x;
 }
@@ -627,13 +627,13 @@ function renderTrip(id){
   const rc=realCost(t), sail=SAILINGS.filter(s=>s.t===id);
   const bar=(l,v,c)=>`<div style="display:flex;align-items:center;gap:10px;font-size:14px;margin:4px 0"><span style="width:110px">${l}</span><div style="height:14px;border-radius:4px;background:${c};width:${Math.max(4,v/rc.tot*100*2.2)}px"></div><b>${fmt(v)}</b></div>`;
   $("#tripDetail").innerHTML=`<a href="#trips" class="note">← All trips</a>
-  <div class="card" style="padding:0;overflow:hidden;margin-top:10px"><div class="art" style="${art(t)};height:180px;display:flex;align-items:end;padding:24px;color:#fff"><h1 style="font-size:44px;margin:0">${t.name}</h1></div></div>
+  <div class="card" style="padding:0;overflow:hidden;margin-top:10px"><div class="art" style="${art(t)};height:180px;display:flex;align-items:end;padding:24px;color:#fff"><h1 style="font-size:44px;margin:0">${esc(t.name)}</h1></div></div>
   <div class="grid g2" style="margin-top:20px;align-items:start">
    <div class="card"><h3>Trip facts</h3><table>
-    <tr><td>Departs / returns</td><td><b>${t.time}</b></td></tr><tr><td>Length</td><td>${t.hrs} hours</td></tr><tr><td>Season</td><td>${t.season}</td></tr><tr><td>Targets</td><td>${t.species.join(", ")}</td></tr>
-    ${Object.entries(t.prices).map(([k,v])=>`<tr><td>${k}</td><td><b>${fmt(v)}</b></td></tr>`).join("")}
+    <tr><td>Departs / returns</td><td><b>${esc(t.time)}</b></td></tr><tr><td>Length</td><td>${t.hrs} hours</td></tr><tr><td>Season</td><td>${esc(t.season)}</td></tr><tr><td>Targets</td><td>${esc(t.species.join(", "))}</td></tr>
+    ${Object.entries(t.prices).map(([k,v])=>`<tr><td>${esc(k)}</td><td><b>${fmt(v)}</b></td></tr>`).join("")}
     ${t.rod?`<tr><td>Rod rental</td><td>${fmt(t.rod)}</td></tr>`:''}${t.bunk?`<tr><td>Bunk</td><td>${fmt(t.bunk)} (limited)</td></tr>`:''}
-   </table><p class="note">${t.note} Bait included. Bring cash for tips, cleaning and ice.</p></div>
+   </table><p class="note">${esc(t.note)} Bait included. Bring cash for tips, cleaning and ice.</p></div>
    <div class="card"><h3>Real cost for one adult</h3><p class="note">No surprises at the dock. Estimate with rental rod${t.bunk?', bunk':''}, 18% tip, cleaning and ice.</p>
     ${bar("Fare",rc.f,"var(--navy)")}${rc.rod?bar("Rod rental",rc.rod,"var(--sea)"):''}${rc.bunk?bar("Bunk",rc.bunk,"var(--sea)"):''}${bar("Mate's tip*",rc.tip,"var(--orange)")}${rc.clean?bar("Fish cleaning*",rc.clean,"var(--orange)"):''}${rc.ice?bar("Ice*",rc.ice,"var(--orange)"):''}
     <div style="border-top:2px solid var(--line);margin-top:10px;padding-top:10px;font:800 22px Archivo">≈ ${fmt(rc.tot)}</div><p class="note">* cash on board</p>
@@ -658,14 +658,14 @@ function calBounds(){const t=new Date();return [monthIdx(t.getFullYear(),t.getMo
 function visible(){return SAILINGS.filter(s=>(bf==="all"||s.t===bf)&&byId(s.t))}
 function sailRow(s){const t=byId(s.t),d=dt(s.d),full=s.status==="soldout"||s.left<=0,can=s.status!=="cancelled"&&!full,i=SAILINGS.indexOf(s);
   return `<div class="opt"><div class="sail"><div class="date"><span>${d.toLocaleString('en-US',{weekday:'short'})}</span><b>${d.getDate()}</b></div>
-   <div><b>${t.name}</b><div class="note">${s.time||t.time} · ${fmt(t.prices.Adult)} adult · <a href="#trip/${t.id}">details</a></div>${s.note?`<div class="note">${esc(s.note)}</div>`:''}${wxLine(s.d)}</div></div>
+   <div><b>${esc(t.name)}</b><div class="note">${esc(s.time||t.time)} · ${fmt(t.prices.Adult)} adult · <a href="#trip/${t.id}">details</a></div>${s.note?`<div class="note">${esc(s.note)}</div>`:''}${wxLine(s.d)}</div></div>
    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:end">${seatPill(s)}${can?`<button class="btn btn-o btn-s" onclick="reserveStep(${i})">Reserve</button>`:''}${full&&s.status!=="cancelled"?`<button class="btn btn-g btn-s" onclick="waitlist(${i})">Join waiting list</button>`:''}</div></div>`}
 function renderBook(only){
   if(only&&only!==bf){bf=only;selDay=null;
     const nx=visible().filter(s=>s.d>=todayISO()).sort((a,b)=>a.d.localeCompare(b.d))[0];
     if(nx){const d=dt(nx.d);calY=d.getFullYear();calM=d.getMonth()}}
   const ids=[...new Set(SAILINGS.map(s=>s.t))].filter(byId);
-  $("#bookFilters").innerHTML=[`<button class="chip ${bf==='all'?'on':''}" onclick="renderBook('all')">All trips</button>`,...ids.map(id=>`<button class="chip ${bf===id?'on':''}" onclick="renderBook('${id}')">${byId(id).name}</button>`)].join("");
+  $("#bookFilters").innerHTML=[`<button class="chip ${bf==='all'?'on':''}" onclick="renderBook('all')">All trips</button>`,...ids.map(id=>`<button class="chip ${bf===id?'on':''}" onclick="renderBook('${id}')">${esc(byId(id).name)}</button>`)].join("");
   if(calY===undefined){const t=new Date();calY=t.getFullYear();calM=t.getMonth()}
   const [lo,hi]=calBounds();
   // jump list: month name + number of sailings
@@ -689,7 +689,7 @@ function renderBook(only){
   if(!selDay||!selDay.startsWith(key))selDay=inMonth[0]?.d||null;
   for(let d=1;d<=days;d++){
     const iso=`${key}-${String(d).padStart(2,"0")}`, ss=inMonth.filter(s=>s.d===iso), past=iso<today;
-    const ev=ss.slice(0,2).map(s=>{const t=byId(s.t),x=s.status==="cancelled";return `<span class="ev ${x?'x':''}" style="background:${t.c[0]}">${t.name.replace(/^[\d.]+-(Hour|Day) /,'')}</span>`}).join("");
+    const ev=ss.slice(0,2).map(s=>{const t=byId(s.t),x=s.status==="cancelled";return `<span class="ev ${x?'x':''}" style="background:${t.c[0]}">${esc(t.name.replace(/^[\d.]+-(Hour|Day) /,''))}</span>`}).join("");
     h+=`<button class="day ${ss.length?'has':''} ${past?'past':''} ${iso===today?'today':''} ${iso===selDay?'sel':''}" ${ss.length&&!past?`onclick="selDay='${iso}';renderBook()"`:'disabled'} aria-label="${iso}: ${ss.length} sailings">
       <span class="n">${d}</span>${ev}${ss.length>2?`<span class="more">+${ss.length-2} more</span>`:''}<span class="dots">${ss.map(s=>`<i style="background:${byId(s.t).c[0]}"></i>`).join("")}</span></button>`;
   }
@@ -713,7 +713,7 @@ const rid=r=>r.id||(r.d+"-"+String(r.t).toLowerCase().replace(/[^a-z0-9]+/g,"-")
 function renderReports(focus){
   const tags=["All",...new Set(REPORTS.map(r=>r.tag))];
   if(focus)rf="All";
-  $("#repFilters").innerHTML=tags.map(t=>`<button class="chip ${rf===t?'on':''}" onclick="rf='${esc(t)}';renderReports()">${esc(t)}</button>`).join("");
+  $("#repFilters").innerHTML=tags.map(t=>`<button class="chip ${rf===t?'on':''}" data-tag="${esc(t)}" onclick="rf=this.dataset.tag;renderReports()">${esc(t)}</button>`).join("");
   $("#reportList").innerHTML=REPORTS.slice().sort((a,b)=>b.d.localeCompare(a.d)).filter(r=>rf==="All"||r.tag===rf).map((r,i)=>{const id=rid(r);
    return `<article class="card post ${focus===id?'hl':''}" id="r-${id}">${r.img?`<img class="img" src="${r.img}" alt="${esc(r.t)}" loading="lazy">`:`<div class="img ph" style="background:linear-gradient(135deg,${["#1f6f8b","#0b2340","#2a8fa8","#ff6a1a"][i%4]},#0b2340)">🎣</div>`}
    <div class="pb"><div class="note">${dt(r.d).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})} · <span class="pill">${esc(r.tag)}</span></div>
@@ -771,7 +771,7 @@ function openModal(html){$("#modalBody").innerHTML=html;$("#modal").classList.re
 function closeModal(){$("#modal").classList.add("hide");document.body.style.overflow=""}
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
 function toast(m){const t=$("#tst");t.textContent=m;t.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("on"),2600)}
-const sailTitle=s=>{const t=byId(s.t);return `<b>${t.name}</b><div class="note">${dt(s.d).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})} · ${s.time||t.time}</div>`};
+const sailTitle=s=>{const t=byId(s.t);return `<b>${esc(t.name)}</b><div class="note">${dt(s.d).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})} · ${esc(s.time||t.time)}</div>`};
 function reserveStep(i){const s=SAILINGS[i],t=byId(s.t);
   openModal(`<h3 style="margin-right:40px">Before you reserve</h3>${sailTitle(s)}${wxLine(s.d)}
    <div class="card" style="margin:14px 0;padding:14px"><span class="demo">Demo: number is not saved</span>

@@ -47,7 +47,7 @@ async function gh(path, init = {}) {
     ...init,
     headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: "application/vnd.github+json", "user-agent": "site-admin", "content-type": "application/json" },
   });
-  if (!r.ok) throw new Error(`GitHub ${r.status} on ${path.split("?")[0]}`);
+  if (!r.ok) throw Object.assign(new Error(`GitHub ${r.status} on ${path.split("?")[0]}`), { status: r.status });
   return r.json();
 }
 
@@ -77,19 +77,44 @@ function validate(c) {
   return null;
 }
 
-async function commit(content, files, user) {
+const CONFLICT = "Someone else published changes since you opened this page. Nothing was published and your edits are still here. Download a backup to keep a copy of them, then reload this page and make your changes again.";
+const conflict = () => Object.assign(new Error(CONFLICT), { conflict: true });
+const contentSha = (tree) => tree.tree.find((f) => f.path === "content.json")?.sha;
+
+async function readHead() {
   const ref = await gh(`/git/ref/heads/${BRANCH()}`);
   const base = await gh(`/git/commits/${ref.object.sha}`);
+  const version = contentSha(await gh(`/git/trees/${base.tree.sha}`));
+  if (!version) throw new Error("content.json is missing from the repo");
+  return { ref, base, version };
+}
+
+// Read from the repo, not the deployed site: the site lags a publish by about a minute.
+async function load() {
+  const { version } = await readHead();
+  const blob = await gh(`/git/blobs/${version}`);
+  return { content: JSON.parse(Buffer.from(blob.content, "base64").toString("utf8")), version };
+}
+
+async function commit(content, files, user, version) {
+  const { ref, base, version: current } = await readHead();
+  if (version !== current) throw conflict();
   const tree = [{ path: "content.json", mode: "100644", type: "blob", content: JSON.stringify(content, null, 1) + "\n" }];
   for (const f of files) {
     const blob = await gh(`/git/blobs`, { method: "POST", body: JSON.stringify({ content: f.base64, encoding: "base64" }) });
     tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
   }
   const t = await gh(`/git/trees`, { method: "POST", body: JSON.stringify({ base_tree: base.tree.sha, tree }) });
-  if (t.sha === base.tree.sha) return { sha: ref.object.sha, unchanged: true };
+  if (t.sha === base.tree.sha) return { sha: ref.object.sha, version: current, unchanged: true };
   const c = await gh(`/git/commits`, { method: "POST", body: JSON.stringify({ message: `Site content update by ${user} (admin page)`, tree: t.sha, parents: [ref.object.sha] }) });
-  await gh(`/git/refs/heads/${BRANCH()}`, { method: "PATCH", body: JSON.stringify({ sha: c.sha }) });
-  return { sha: c.sha, unchanged: false };
+  try {
+    await gh(`/git/refs/heads/${BRANCH()}`, { method: "PATCH", body: JSON.stringify({ sha: c.sha }) });
+  } catch (e) {
+    // GitHub also answers 422 for other problems, so confirm the branch really moved.
+    if (e.status === 422 && (await gh(`/git/ref/heads/${BRANCH()}`)).object.sha !== ref.object.sha) throw conflict();
+    throw e;
+  }
+  return { sha: c.sha, version: contentSha(t), unchanged: false };
 }
 
 export default async function handler(req) {
@@ -110,16 +135,20 @@ export default async function handler(req) {
   const user = readToken(req);
   if (!user) return json(401, { error: "Please log in again" });
 
+  if (body.action === "load") {
+    try { return json(200, await load()); } catch (e) { return json(502, { error: String(e.message || e) }); }
+  }
+
   if (body.action === "save") {
     const content = body.content;
     const bad = validate(content);
     if (bad) return json(400, { error: bad });
     try {
       const files = extractImages(content);
-      const res = await commit(content, files, user);
-      return json(200, { ok: true, content, commit: res.sha, unchanged: res.unchanged, photosSaved: files.length });
+      const res = await commit(content, files, user, body.version);
+      return json(200, { ok: true, content, commit: res.sha, version: res.version, unchanged: res.unchanged, photosSaved: files.length });
     } catch (e) {
-      return json(502, { error: String(e.message || e) });
+      return json(e.conflict ? 409 : 502, { error: String(e.message || e) });
     }
   }
   return json(400, { error: "Unknown action" });

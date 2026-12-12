@@ -41,7 +41,8 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     X-Frame-Options = "SAMEORIGIN"
-    # DRAFT ONLY: keeps search engines from indexing the preview. Remove this line at launch.
+    # DRAFT ONLY: keeps search engines from indexing the preview. Remove this line at launch,
+    # and set SITE_DRAFT = false in draft.js.
     X-Robots-Tag = "noindex, nofollow"
 [[headers]]
   for = "/content.json"
